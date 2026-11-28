@@ -1,0 +1,349 @@
+#!/usr/bin/env python3
+import sys, os, json, shutil, subprocess, hashlib
+
+CONF_PATH = os.path.expanduser("~/.vde-dd.conf")
+
+STRINGS = {
+    "ru": {
+        "usage": "Использование:\n  1. Запись на USB/диск:   sudo vde-dd [--live] --image=<файл.fw|.bin> --flash=/dev/sdX\n  2. Экспорт в .bin образ: vde-dd --to-bin --image=<файл.fw|.bin>\n  3. Смена языка:          vde-dd --change --language=<код_языка> (ru, en, uk, de, fr, es, zh, ja, ko)",
+        "lang_saved": ">>> Язык vde-dd изменен на: {lang}",
+        "lang_err": "ОШИБКА: Неверный код языка '{lang}'. Доступны: ru, en, uk, de, fr, es, zh, ja, ko.",
+        "no_img": "ОШИБКА: Укажите путь к образу (.fw или .bin). Справка: vde-dd --help",
+        "not_found": "ОШИБКА: Файл '{path}' не найден.",
+        "bad_ext": "ВНИМАНИЕ: Нестандартное расширение '{ext}' (ожидается .fw или .bin).",
+        "sha_check": ">>> Проверка целостности SHA-256...",
+        "sha_fail": "ОШИБКА: Контрольная сумма не совпадает! Операция прервана.",
+        "already_bin": ">>> Файл уже в формате .bin: {path}",
+        "bin_ready": ">>> Образ готов: {path} ({size:.1f} МБ)",
+        "no_flash": "ОШИБКА: Укажите целевой диск через --flash=/dev/sdX или флаг --to-bin.",
+        "no_dev": "ОШИБКА: Устройство '{dev}' не найдено.",
+        "title": "=== VDE Direct Disk Writer (vde-dd) ===",
+        "mode": "  Режим:      {mode}",
+        "image": "  Образ:      {img} ({ext})",
+        "device": "  Устройство: {dev} ({model}, {size}, шина: {tran})",
+        "not_usb": "ВНИМАНИЕ: {dev} не определяется как USB-флешка!",
+        "confirm": "Все данные на {dev} будут уничтожены. Продолжить? (yes/no): ",
+        "canceled": "Отменено.",
+        "writing": ">>> Запись {img} -> {dev}...",
+        "done": ">>> Запись успешно завершена!"
+    },
+    "en": {
+        "usage": "Usage:\n  1. Flash to USB/disk:    sudo vde-dd [--live] --image=<file.fw|.bin> --flash=/dev/sdX\n  2. Export to .bin image: vde-dd --to-bin --image=<file.fw|.bin>\n  3. Change language:      vde-dd --change --language=<lang_code> (ru, en, uk, de, fr, es, zh, ja, ko)",
+        "lang_saved": ">>> vde-dd language changed to: {lang}",
+        "lang_err": "ERROR: Invalid language code '{lang}'. Available: ru, en, uk, de, fr, es, zh, ja, ko.",
+        "no_img": "ERROR: Specify image path (.fw or .bin). Help: vde-dd --help",
+        "not_found": "ERROR: File '{path}' not found.",
+        "bad_ext": "WARNING: Non-standard extension '{ext}' (expected .fw or .bin).",
+        "sha_check": ">>> Verifying SHA-256 checksum...",
+        "sha_fail": "ERROR: Checksum mismatch! Operation aborted.",
+        "already_bin": ">>> File is already in .bin format: {path}",
+        "bin_ready": ">>> Image ready: {path} ({size:.1f} MB)",
+        "no_flash": "ERROR: Specify target drive via --flash=/dev/sdX or use --to-bin.",
+        "no_dev": "ERROR: Device '{dev}' not found.",
+        "title": "=== VDE Direct Disk Writer (vde-dd) ===",
+        "mode": "  Mode:   {mode}",
+        "image": "  Image:  {img} ({ext})",
+        "device": "  Target: {dev} ({model}, {size}, bus: {tran})",
+        "not_usb": "WARNING: {dev} is not detected as a USB drive!",
+        "confirm": "All data on {dev} will be destroyed. Continue? (yes/no): ",
+        "canceled": "Canceled.",
+        "writing": ">>> Flashing {img} -> {dev}...",
+        "done": ">>> Flashing completed successfully!"
+    },
+    "uk": {
+        "usage": "Використання:\n  1. Запис на USB/диск:   sudo vde-dd [--live] --image=<файл.fw|.bin> --flash=/dev/sdX\n  2. Експорт у .bin образ: vde-dd --to-bin --image=<файл.fw|.bin>\n  3. Зміна мови:           vde-dd --change --language=<код_мови> (ru, en, uk, de, fr, es, zh, ja, ko)",
+        "lang_saved": ">>> Мову vde-dd змінено на: {lang}",
+        "lang_err": "ПОМИЛКА: Невірний код мови '{lang}'. Доступні: ru, en, uk, de, fr, es, zh, ja, ko.",
+        "no_img": "ПОМИЛКА: Вкажіть шлях до образу (.fw або .bin). Довідка: vde-dd --help",
+        "not_found": "ПОМИЛКА: Файл '{path}' не знайдено.",
+        "bad_ext": "УВАГА: Нестандартне розширення '{ext}' (очікується .fw або .bin).",
+        "sha_check": ">>> Перевірка цілісності SHA-256...",
+        "sha_fail": "ПОМИЛКА: Контрольна сума не збігається! Операцію перервано.",
+        "already_bin": ">>> Файл уже у форматі .bin: {path}",
+        "bin_ready": ">>> Образ готовий: {path} ({size:.1f} МБ)",
+        "no_flash": "ПОМИЛКА: Вкажіть цільовий диск через --flash=/dev/sdX або прапорець --to-bin.",
+        "no_dev": "ПОМИЛКА: Пристрій '{dev}' не знайдено.",
+        "title": "=== VDE Direct Disk Writer (vde-dd) ===",
+        "mode": "  Режим:      {mode}",
+        "image": "  Образ:      {img} ({ext})",
+        "device": "  Пристрій:   {dev} ({model}, {size}, шина: {tran})",
+        "not_usb": "УВАГА: {dev} не визначається як USB-флешка!",
+        "confirm": "Усі дані на {dev} буде знищено. Продовжити? (yes/no): ",
+        "canceled": "Скасовано.",
+        "writing": ">>> Запис {img} -> {dev}...",
+        "done": ">>> Запис успішно завершено!"
+    },
+    "de": {
+        "usage": "Verwendung:\n  1. Auf USB schreiben:    sudo vde-dd [--live] --image=<datei.fw|.bin> --flash=/dev/sdX\n  2. In .bin exportieren:  vde-dd --to-bin --image=<datei.fw|.bin>\n  3. Sprache ändern:       vde-dd --change --language=<code>",
+        "lang_saved": ">>> vde-dd Sprache geändert auf: {lang}",
+        "lang_err": "FEHLER: Ungültiger Sprachcode '{lang}'.",
+        "no_img": "FEHLER: Bildpfad (.fw oder .bin) angeben. Hilfe: vde-dd --help",
+        "not_found": "FEHLER: Datei '{path}' nicht gefunden.",
+        "bad_ext": "WARNUNG: Ungewöhnliche Erweiterung '{ext}'.",
+        "sha_check": ">>> SHA-256-Prüfsumme wird überprüft...",
+        "sha_fail": "FEHLER: Prüfsumme stimmt nicht überein!",
+        "already_bin": ">>> Datei ist bereits im .bin-Format: {path}",
+        "bin_ready": ">>> Image bereit: {path} ({size:.1f} MB)",
+        "no_flash": "FEHLER: Ziellaufwerk mit --flash=/dev/sdX angeben.",
+        "no_dev": "FEHLER: Gerät '{dev}' nicht gefunden.",
+        "title": "=== VDE Direct Disk Writer (vde-dd) ===",
+        "mode": "  Modus:  {mode}",
+        "image": "  Image:  {img} ({ext})",
+        "device": "  Ziel:   {dev} ({model}, {size}, Bus: {tran})",
+        "not_usb": "WARNUNG: {dev} wurde nicht als USB-Laufwerk erkannt!",
+        "confirm": "Alle Daten auf {dev} werden gelöscht. Fortfahren? (yes/no): ",
+        "canceled": "Abgebrochen.",
+        "writing": ">>> Schreibe {img} -> {dev}...",
+        "done": ">>> Schreibvorgang erfolgreich abgeschlossen!"
+    },
+    "fr": {
+        "usage": "Utilisation:\n  1. Écrire sur USB:       sudo vde-dd [--live] --image=<fichier.fw|.bin> --flash=/dev/sdX\n  2. Exporter en .bin:     vde-dd --to-bin --image=<fichier.fw|.bin>\n  3. Changer de langue:    vde-dd --change --language=<code>",
+        "lang_saved": ">>> Langue de vde-dd changée en : {lang}",
+        "lang_err": "ERREUR : Code de langue invalide '{lang}'.",
+        "no_img": "ERREUR : Spécifiez le chemin de l'image (.fw ou .bin).",
+        "not_found": "ERREUR : Fichier '{path}' introuvable.",
+        "bad_ext": "ATTENTION : Extension non standard '{ext}'.",
+        "sha_check": ">>> Vérification SHA-256...",
+        "sha_fail": "ERREUR : Échec de la vérification SHA-256 !",
+        "already_bin": ">>> Le fichier est déjà au format .bin : {path}",
+        "bin_ready": ">>> Image prête : {path} ({size:.1f} Mo)",
+        "no_flash": "ERREUR : Spécifiez le lecteur cible via --flash=/dev/sdX.",
+        "no_dev": "ERREUR : Périphérique '{dev}' introuvable.",
+        "title": "=== VDE Direct Disk Writer (vde-dd) ===",
+        "mode": "  Mode :   {mode}",
+        "image": "  Image :  {img} ({ext})",
+        "device": "  Cible :  {dev} ({model}, {size}, bus : {tran})",
+        "not_usb": "ATTENTION : {dev} n'est pas détecté comme clé USB !",
+        "confirm": "Toutes les données sur {dev} seront effacées. Continuer ? (yes/no) : ",
+        "canceled": "Annulé.",
+        "writing": ">>> Écriture de {img} -> {dev}...",
+        "done": ">>> Écriture terminée avec succès !"
+    },
+    "es": {
+        "usage": "Uso:\n  1. Grabar en USB:        sudo vde-dd [--live] --image=<archivo.fw|.bin> --flash=/dev/sdX\n  2. Exportar a .bin:      vde-dd --to-bin --image=<archivo.fw|.bin>\n  3. Cambiar idioma:       vde-dd --change --language=<código>",
+        "lang_saved": ">>> Idioma de vde-dd cambiado a: {lang}",
+        "lang_err": "ERROR: Código de idioma no válido '{lang}'.",
+        "no_img": "ERROR: Especifique la ruta de la imagen (.fw o .bin).",
+        "not_found": "ERROR: Archivo '{path}' no encontrado.",
+        "bad_ext": "ADVERTENCIA: Extensión no estándar '{ext}'.",
+        "sha_check": ">>> Verificando suma SHA-256...",
+        "sha_fail": "ERROR: ¡La suma de comprobación no coincide!",
+        "already_bin": ">>> El archivo ya está en formato .bin: {path}",
+        "bin_ready": ">>> Imagen lista: {path} ({size:.1f} MB)",
+        "no_flash": "ERROR: Especifique la unidad de destino con --flash=/dev/sdX.",
+        "no_dev": "ERROR: Dispositivo '{dev}' no encontrado.",
+        "title": "=== VDE Direct Disk Writer (vde-dd) ===",
+        "mode": "  Modo:    {mode}",
+        "image": "  Imagen:  {img} ({ext})",
+        "device": "  Destino: {dev} ({model}, {size}, bus: {tran})",
+        "not_usb": "ADVERTENCIA: ¡{dev} no se detecta como unidad USB!",
+        "confirm": "Se borrarán todos los datos en {dev}. ¿Continuar? (yes/no): ",
+        "canceled": "Cancelado.",
+        "writing": ">>> Grabando {img} -> {dev}...",
+        "done": ">>> ¡Grabación completada con éxito!"
+    },
+    "zh": {
+        "usage": "用法:\n  1. 写入USB/磁盘:  sudo vde-dd [--live] --image=<文件.fw|.bin> --flash=/dev/sdX\n  2. 导出为.bin:    vde-dd --to-bin --image=<文件.fw|.bin>\n  3. 更改语言:      vde-dd --change --language=<语言代码>",
+        "lang_saved": ">>> vde-dd 语言已更改为: {lang}",
+        "lang_err": "错误: 无效的语言代码 '{lang}'。",
+        "no_img": "错误: 请指定镜像路径 (.fw 或 .bin)。",
+        "not_found": "错误: 未找到文件 '{path}'。",
+        "bad_ext": "警告: 非标准扩展名 '{ext}'。",
+        "sha_check": ">>> 正在验证 SHA-256 校验和...",
+        "sha_fail": "错误: 校验和不匹配！操作已中止。",
+        "already_bin": ">>> 文件已是 .bin 格式: {path}",
+        "bin_ready": ">>> 镜像已就绪: {path} ({size:.1f} MB)",
+        "no_flash": "错误: 请通过 --flash=/dev/sdX 指定目标驱动器。",
+        "no_dev": "错误: 未找到设备 '{dev}'。",
+        "title": "=== VDE Direct Disk Writer (vde-dd) ===",
+        "mode": "  模式: {mode}",
+        "image": "  镜像: {img} ({ext})",
+        "device": "  目标: {dev} ({model}, {size}, 总线: {tran})",
+        "not_usb": "警告: {dev} 未被识别为 USB 设备！",
+        "confirm": "{dev} 上的所有数据将被销毁。是否继续？(yes/no): ",
+        "canceled": "已取消。",
+        "writing": ">>> 正在写入 {img} -> {dev}...",
+        "done": ">>> 写入成功完成！"
+    },
+    "ja": {
+        "usage": "使用法:\n  1. USBへ書き込み:   sudo vde-dd [--live] --image=<file.fw|.bin> --flash=/dev/sdX\n  2. .binへ出力:      vde-dd --to-bin --image=<file.fw|.bin>\n  3. 言語変更:        vde-dd --change --language=<code>",
+        "lang_saved": ">>> vde-dd の言語を変更しました: {lang}",
+        "lang_err": "エラー: 無効な言語コード '{lang}'。",
+        "no_img": "エラー: イメージパス (.fw または .bin) を指定してください。",
+        "not_found": "エラー: ファイル '{path}' が見つかりません。",
+        "bad_ext": "警告: 標準外の拡張子 '{ext}' です。",
+        "sha_check": ">>> SHA-256 チェックサムを確認中...",
+        "sha_fail": "エラー: チェックサムが一致しません！",
+        "already_bin": ">>> 既に .bin 形式です: {path}",
+        "bin_ready": ">>> イメージ準備完了: {path} ({size:.1f} MB)",
+        "no_flash": "エラー: --flash=/dev/sdX で対象ドライブを指定してください。",
+        "no_dev": "エラー: デバイス '{dev}' が見つかりません。",
+        "title": "=== VDE Direct Disk Writer (vde-dd) ===",
+        "mode": "  モード: {mode}",
+        "image": "  イメージ: {img} ({ext})",
+        "device": "  対象: {dev} ({model}, {size}, バス: {tran})",
+        "not_usb": "警告: {dev} はUSBドライブとして検出されていません！",
+        "confirm": "{dev} の全データが消去されます。続行しますか？ (yes/no): ",
+        "canceled": "キャンセルされました。",
+        "writing": ">>> 書き込み中 {img} -> {dev}...",
+        "done": ">>> 書き込みが正常に完了しました！"
+    },
+    "ko": {
+        "usage": "사용법:\n  1. USB에 쓰기:      sudo vde-dd [--live] --image=<file.fw|.bin> --flash=/dev/sdX\n  2. .bin으로 내보내기: vde-dd --to-bin --image=<file.fw|.bin>\n  3. 언어 변경:       vde-dd --change --language=<code>",
+        "lang_saved": ">>> vde-dd 언어가 변경되었습니다: {lang}",
+        "lang_err": "오류: 잘못된 언어 코드 '{lang}'.",
+        "no_img": "오류: 이미지 경로(.fw 또는 .bin)를 지정하세요.",
+        "not_found": "오류: 파일 '{path}'을(를) 찾을 수 없습니다.",
+        "bad_ext": "경고: 비표준 확장자 '{ext}'.",
+        "sha_check": ">>> SHA-256 체크섬 확인 중...",
+        "sha_fail": "오류: 체크섬이 일치하지 않습니다!",
+        "already_bin": ">>> 이미 .bin 형식입니다: {path}",
+        "bin_ready": ">>> 이미지 준비 완료: {path} ({size:.1f} MB)",
+        "no_flash": "오류: --flash=/dev/sdX 로 대상 드라이브를 지정하세요.",
+        "no_dev": "오류: 장치 '{dev}'을(를) 찾을 수 없습니다.",
+        "title": "=== VDE Direct Disk Writer (vde-dd) ===",
+        "mode": "  모드:   {mode}",
+        "image": "  이미지: {img} ({ext})",
+        "device": "  대상:   {dev} ({model}, {size}, 버스: {tran})",
+        "not_usb": "경고: {dev}이(가) USB 드라이브로 감지되지 않았습니다!",
+        "confirm": "{dev}의 모든 데이터가 삭제됩니다. 계속하시겠습니까? (yes/no): ",
+        "canceled": "취소되었습니다.",
+        "writing": ">>> 쓰는 중 {img} -> {dev}...",
+        "done": ">>> 쓰기가 성공적으로 완료되었습니다!"
+    }
+}
+
+def load_lang():
+    if os.path.exists(CONF_PATH):
+        try:
+            with open(CONF_PATH, "r") as f:
+                lang = json.load(f).get("lang", "ru")
+                if lang in STRINGS:
+                    return lang
+        except Exception:
+            pass
+    return "ru"
+
+def save_lang(lang):
+    with open(CONF_PATH, "w") as f:
+        json.dump({"lang": lang}, f)
+
+def verify_sha256(img_path, t):
+    base, _ = os.path.splitext(img_path)
+    candidates = [base + ".fw.sha256", img_path + ".sha256", base + ".sha256"]
+    sha_file = next((c for c in candidates if os.path.exists(c)), None)
+    if not sha_file:
+        return
+    print(t["sha_check"])
+    with open(sha_file, "r") as f:
+        expected = f.read().strip().split()[0].lower()
+    h = hashlib.sha256()
+    with open(img_path, "rb") as f:
+        for chunk in iter(lambda: f.read(1048576), b""):
+            h.update(chunk)
+    if h.hexdigest().lower() != expected:
+        print(t["sha_fail"])
+        sys.exit(1)
+
+def get_dev_info(dev):
+    try:
+        out = subprocess.check_output(["lsblk", "-J", "-d", "-o", "NAME,MODEL,SIZE,TRAN", dev], stderr=subprocess.DEVNULL)
+        info = json.loads(out).get("blockdevices").pop()[0]
+        return info.get("model") or "Unknown", info.get("size") or "?", info.get("tran") or "unknown"
+    except Exception:
+        return "Unknown", "?", "unknown"
+
+def main():
+    lang = load_lang()
+    t = STRINGS[lang]
+    args = sys.argv[1:]
+
+    if not args or "--help" in args or "-h" in args:
+        print(t["usage"])
+        return
+
+    image = None
+    flash = None
+    to_bin = False
+    live_mode = False
+    change_mode = "--change" in args
+    new_lang = None
+
+    for a in args:
+        if a == "--change":
+            continue
+        elif a.startswith("--language="):
+            _, _, new_lang = a.partition("=")
+            new_lang = new_lang.strip().lower()
+        elif a.startswith("--image="):
+            _, _, image = a.partition("=")
+        elif a.startswith("--flash="):
+            _, _, flash = a.partition("=")
+        elif a == "--to-bin":
+            to_bin = True
+        elif a == "--live":
+            live_mode = True
+
+    if change_mode and new_lang is not None:
+        if new_lang in STRINGS:
+            save_lang(new_lang)
+            print(STRINGS[new_lang]["lang_saved"].format(lang=new_lang))
+            return
+        else:
+            print(t["lang_err"].format(lang=new_lang))
+            sys.exit(1)
+
+    if not image:
+        print(t["no_img"])
+        sys.exit(1)
+    if not os.path.isfile(image):
+        print(t["not_found"].format(path=image))
+        sys.exit(1)
+
+    _, ext = os.path.splitext(image)
+    ext_low = ext.lower()
+    if ext_low not in (".fw", ".bin"):
+        print(t["bad_ext"].format(ext=ext or "none"))
+
+    verify_sha256(image, t)
+
+    if to_bin:
+        if ext_low == ".bin":
+            print(t["already_bin"].format(path=image))
+            return
+        base_img, _ = os.path.splitext(image)
+        out_bin = base_img + ".bin"
+        shutil.copy2(image, out_bin)
+        size_mb = os.path.getsize(out_bin) / (1024 * 1024)
+        print(t["bin_ready"].format(path=out_bin, size=size_mb))
+        return
+
+    if not flash:
+        print(t["no_flash"])
+        sys.exit(1)
+    if not os.path.exists(flash):
+        print(t["no_dev"].format(dev=flash))
+        sys.exit(1)
+
+    model, size, tran = get_dev_info(flash)
+    print(t["title"])
+    print(t["mode"].format(mode="LIVE USB" if live_mode else "DIRECT"))
+    print(t["image"].format(img=image, ext=ext_low or "raw"))
+    print(t["device"].format(dev=flash, model=model.strip(), size=size, tran=tran))
+
+    if tran.lower() != "usb":
+        print(t["not_usb"].format(dev=flash))
+
+    ans = input(t["confirm"].format(dev=flash)).strip().lower()
+    if ans not in ("yes", "y", "да", "так"):
+        print(t["canceled"])
+        return
+
+    subprocess.run(f"umount {flash}* 2>/dev/null || true", shell=True)
+    print(t["writing"].format(img=image, dev=flash))
+    subprocess.run(["dd", f"if={image}", f"of={flash}", "bs=4M", "status=progress", "conv=fsync"], check=True)
+    subprocess.run(["sync"])
+    print(t["done"])
+
+if __name__ == "__main__":
+    main()
